@@ -125,7 +125,7 @@ static void shots_due(uint64_t now)
 
 /* ---- scripted keys ----------------------------------------------------------- */
 
-typedef struct { uint64_t at; uint8_t sc; uint8_t up; int16_t x, y; } KeyEv;   /* sc 0: a click at x,y */
+typedef struct { uint64_t at; uint8_t sc; uint8_t up; int16_t x, y; uint8_t btn; } KeyEv;   /* sc 0: a click at x,y */
 static KeyEv kev[512];
 static int nkev, kev_i;
 
@@ -153,9 +153,10 @@ static void keys_parse(void)
         if (h) { *h = 0; hold = atoi(h + 1); }
         uint64_t at = (uint64_t)(ms * PIT_HZ / 1000.0);
         int cx, cy;
-        if (sscanf(name, "CLICK@%d;%d", &cx, &cy) == 2) {   /* left click at game coordinates */
-            kev[nkev++] = (KeyEv){ at, 0, 0, (int16_t)cx, (int16_t)cy };
-            kev[nkev++] = (KeyEv){ at + (uint64_t)(hold * PIT_HZ / 1000.0), 0, 1, (int16_t)cx, (int16_t)cy };
+        int rc = sscanf(name, "RCLICK@%d;%d", &cx, &cy) == 2;      /* right button */
+        if (rc || sscanf(name, "CLICK@%d;%d", &cx, &cy) == 2) {   /* left click at game coordinates */
+            kev[nkev++] = (KeyEv){ at, 0, 0, (int16_t)cx, (int16_t)cy, (uint8_t)(rc ? 2 : 1) };
+            kev[nkev++] = (KeyEv){ at + (uint64_t)(hold * PIT_HZ / 1000.0), 0, 1, (int16_t)cx, (int16_t)cy, 0 };
             p += n; if (*p == ',') p++;
             continue;
         }
@@ -180,7 +181,7 @@ static void keys_due(void)
 {
     while (kev_i < nkev && kev[kev_i].at <= pit_now()) {
         int sc = kev[kev_i].sc;
-        if (!sc) { mouse_set(kev[kev_i].x, kev[kev_i].y, kev[kev_i].up ? 0 : 1); kev_i++; continue; }
+        if (!sc) { mouse_set(kev[kev_i].x, kev[kev_i].y, kev[kev_i].up ? 0 : kev[kev_i].btn); kev_i++; continue; }
         if (ext_of(sc)) kbd_scancode(0xE0);
         kbd_scancode((uint8_t)(sc | (kev[kev_i].up ? 0x80 : 0)));
         kev_i++;

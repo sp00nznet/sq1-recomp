@@ -730,15 +730,18 @@ static void mouse_buttons(int b)
  * AX = events, BX = buttons, CX,DX = position, SI,DI = mickeys. */
 void mouse_deliver(CPU *c)
 {
-    uint16_t ev = ev_pending & ev_mask;
-    if (!ev || (!ev_seg && !ev_off)) return;
+    static int busy;                    /* a driver never re-enters its handler: the IRQ */
+    uint16_t ev = ev_pending & ev_mask; /* stays masked until it returns */
+    if (busy || !ev || (!ev_seg && !ev_off)) return;
     ev_pending = 0;
+    busy = 1;
     CPU save = *c;
     c->ax = ev; c->bx = (uint16_t)mbuttons; c->cx = (uint16_t)mx; c->dx = (uint16_t)my;
     c->si = (uint16_t)mick_x; c->di = (uint16_t)mick_y;
     push16(c, 0); push16(c, 0xFFFF);
     dispatch_far(c, ev_seg, ev_off);
     *c = save;
+    busy = 0;
 }
 
 static void mouse_clamp(void)
@@ -763,12 +766,19 @@ void mouse_abs(double fx, double fy, int buttons)
 }
 
 /* Scripted input (--keys "ms:CLICK@x;y"): game coordinates. */
-void mouse_set(int x, int y, int buttons) { mx = x; my = y; mouse_clamp(); mouse_buttons(buttons); }
+void mouse_set(int x, int y, int buttons)
+{   /* game pixels (320x200) to the driver's range */
+    mx = mx_lo + x * (mx_hi - mx_lo + 1) / 320; my = my_lo + y * (my_hi - my_lo + 1) / 200;
+    mouse_clamp(); mouse_buttons(buttons);
+}
 
 void mouse_int33(CPU *c)
 {
     switch (c->ax) {
-    case 0x00: mouse_on = 1; c->ax = 0xFFFF; c->bx = 2; break;
+    case 0x00:                 /* reset: 0..639 x 0..199, the virtual screen of mode 13h and text */
+        mouse_on = 1; c->ax = 0xFFFF; c->bx = 2;
+        mx_lo = 0; mx_hi = 639; my_lo = 0; my_hi = 199; mouse_clamp();
+        break;
     case 0x01: case 0x02: break;                           /* show/hide: the game draws its own */
     case 0x03: c->bx = (uint16_t)mbuttons; c->cx = (uint16_t)mx; c->dx = (uint16_t)my; break;
     case 0x04: mx = c->cx; my = c->dx; mouse_clamp(); break;

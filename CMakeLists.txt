@@ -29,7 +29,7 @@ endif()
 if(MSVC)
     add_compile_options(/W1 /wd4996 /wd4244 /wd4146 /wd4102 /wd4101 /wd4267 /wd4018 /wd4305 /bigobj)
     add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
-    add_link_options(/STACK:16777216)   # lifted call chains are deep
+    add_link_options(/STACK:268435456)  # lifted call chains are deep; SCI's picture decoder nests a frame per opcode
     set(HOST_LIBS user32 gdi32 winmm)
 else()
     if(NOT CMAKE_BUILD_TYPE)

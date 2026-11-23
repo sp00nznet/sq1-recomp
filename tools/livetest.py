@@ -1,24 +1,21 @@
 """livetest.py - check that real window input reaches the game.
 
-Runs the built game in its normal window (not --headless) on a private,
-invisible desktop with a unique name, and drives it with real WM_KEYDOWN /
-WM_KEYUP messages posted to that window, the path a person's keyboard takes.
-Frames come from the game's own framebuffer (--shot-at); the car's position
-from STUNTS_TELEMETRY. Nothing appears on the real screens; muted.
+Runs the built game in its normal window (not --headless, on the wall clock)
+on a private, invisible desktop with a unique name, muted, and drives it with
+the messages a person's keyboard and mouse send: WM_KEYDOWN/UP, WM_MOUSEMOVE,
+WM_LBUTTONDOWN/UP, WM_RBUTTONDOWN/UP posted to its window. Frames come from
+the game's own framebuffer (--shot-at). Nothing appears on the real screens.
 
-    py -3 tools/livetest.py [--exe build/Release/stunts.exe] [--out C:/tmp/live]
+    py -3 tools/livetest.py [--exe build/Release/sq1.exe] [--out C:/tmp/sq1-live]
 
-Passes if the menus answer the keys and the car moves under a held Up arrow.
-The copy question is answered from the game's own data (MISC.PRE), as every
-scripted test here does; a player answers from the manual.
+The intro runs to the Arcada (about 155 s). Then Enter answers the messages
+up, a left click walks Roger left, a right click changes the cursor. Passes
+if the keys change the picture and Roger's side of it changes after the click.
 """
-import argparse, ctypes, ctypes.wintypes as W, os, re, subprocess, time
+import argparse, ctypes, ctypes.wintypes as W, os, subprocess, time
 
 u32, k32 = ctypes.windll.user32, ctypes.windll.kernel32
 u32.CreateDesktopW.restype = W.HANDLE
-SC = {'ENTER': 0x1C, 'UP': 0x48, **{c: s for c, s in zip('QWERTYUIOP', range(0x10, 0x1A))},
-      **{c: s for c, s in zip('ASDFGHJKL', range(0x1E, 0x27))}, **{c: s for c, s in zip('ZXCVBNM', range(0x2C, 0x33))}}
-VK = {'ENTER': 0x0D, 'UP': 0x26}
 
 
 class SI(ctypes.Structure):
@@ -43,52 +40,76 @@ def window_of(pid, desk):
     return found[0] if found else None
 
 
-def key(h, name, down):
-    vk = VK[name] if name in VK else ord(name)
-    lp = 1 | SC[name] << 16 | (0xC0000000 if not down else 0)
-    u32.PostMessageW(h, 0x0100 if down else 0x0101, vk, lp)
+def key(h, vk, sc):
+    u32.PostMessageW(h, 0x0100, vk, 1 | sc << 16); time.sleep(0.12)
+    u32.PostMessageW(h, 0x0101, vk, 1 | sc << 16 | 0xC0000000)
+
+
+def click(h, gx, gy, right=False):
+    """A click at game coordinates (320x200), through the client area."""
+    r = W.RECT(); u32.GetClientRect(h, ctypes.byref(r))
+    x, y = int((gx + 0.5) * r.right / 320), int((gy + 0.5) * r.bottom / 200)
+    lp = (y & 0xFFFF) << 16 | (x & 0xFFFF)
+    down, up, mk = (0x0204, 0x0205, 2) if right else (0x0201, 0x0202, 1)
+    for _ in range(3):
+        u32.PostMessageW(h, 0x0200, 0, lp); time.sleep(0.05)
+    u32.PostMessageW(h, down, mk, lp); time.sleep(0.15)
+    u32.PostMessageW(h, up, 0, lp)
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--exe', default='build/Release/stunts.exe')
-    ap.add_argument('--out', default='C:/tmp/stunts-live')
+    ap.add_argument('--exe', default='build/Release/sq1.exe')
+    ap.add_argument('--out', default='C:/tmp/sq1-live')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    name = f'stunts_live_{os.getpid()}'                       # unique per run
+    name = f'sq1_live_{os.getpid()}_{int(time.time())}'         # unique per run
     desk = u32.CreateDesktopW(name, None, None, 0, 0x10000000, None)
-    shots = ','.join(f'{t}:{a.out}/live{t}.bmp' for t in (40000, 60000, 80000))
-    cmd = [os.path.abspath(a.exe), '--mute', '--seconds', '85', '--shot-at', shots, '--', '/sad']
+    T = 160                                                      # the Arcada, narration up
+    shots = {'before': T, 'enter': T + 4, 'ready': T + 16, 'walk': T + 24, 'cursor': T + 28}
+    cmd = [os.path.abspath(a.exe), '--mute', '--seconds', str(T + 30), '--shot-at',
+           ','.join(f'{s * 1000}:{a.out}/{n}.bmp' for n, s in shots.items())]
+    for n in shots:
+        if os.path.exists(f'{a.out}/{n}.bmp'): os.remove(f'{a.out}/{n}.bmp')
     log = open(f'{a.out}/live.log', 'w')
     import msvcrt
     hl = msvcrt.get_osfhandle(log.fileno()); os.set_handle_inheritable(hl, True)
     si = SI(); si.cb = ctypes.sizeof(si); si.desk = name; si.d7 = 0x100; si.o = si.e = hl
     pi = PI()
-    env = dict(os.environ, STUNTS_TELEMETRY='1')
-    envb = ctypes.create_unicode_buffer(''.join(f'{k}={v}\0' for k, v in env.items()) + '\0')
     if not k32.CreateProcessW(None, ctypes.create_unicode_buffer(subprocess.list2cmdline(cmd)), None, None,
-                              True, 0x400, envb, None, ctypes.byref(si), ctypes.byref(pi)):
+                              True, 0x400, None, None, ctypes.byref(si), ctypes.byref(pi)):
         raise OSError(ctypes.GetLastError())
     t0 = time.time()
     h = None
     while h is None and time.time() - t0 < 20:
         time.sleep(0.2); h = window_of(pi.pid, desk)
-    # Enter skips the title; Enter on Let's Drive; the answer; then hold Up.
-    script = [(14, 'ENTER'), (46, 'ENTER')] + [(51 + i * 0.4, c) for i, c in enumerate('PREVIEWING')] + [(56, 'ENTER')]
-    for t, k in script:
-        while time.time() - t0 < t: time.sleep(0.05)
-        key(h, k, True); time.sleep(0.12); key(h, k, False)
-    while time.time() - t0 < 62: time.sleep(0.05)
-    while time.time() - t0 < 78:                                # held: the keyboard's autorepeat
-        key(h, 'UP', True); time.sleep(0.05)
-    key(h, 'UP', False)
-    while time.time() - t0 < 90 and k32.WaitForSingleObject(pi.hp, 200): pass
+    # The game's clock, not ours: each step waits for the frame the game wrote
+    # at that emulated time (a loaded machine runs it slower than real time).
+    def after(n):
+        while not os.path.exists(f'{a.out}/{n}.bmp') and time.time() - t0 < 900:
+            if not k32.WaitForSingleObject(pi.hp, 100):
+                c = W.DWORD(); k32.GetExitCodeProcess(pi.hp, ctypes.byref(c))
+                print(f'the game exited (code {c.value:#x}) before frame {n}'); return
+        time.sleep(0.3)
+    after('before'); key(h, 0x0D, 0x1C)                         # Enter answers the message up
+    after('enter')
+    for _ in range(4):                                           # and the ones the countdown brings
+        time.sleep(2.5); key(h, 0x0D, 0x1C)
+    after('ready'); click(h, 30, 175)                            # walk left
+    after('walk'); click(h, 160, 120, right=True)                # next cursor
+    after('cursor')
+    k32.WaitForSingleObject(pi.hp, 10000)
     subprocess.run(['taskkill', '/F', '/T', '/PID', str(pi.pid)], capture_output=True)   # by PID only
     u32.CloseDesktop(W.HANDLE(desk)); log.close()
-    cols = [float(m) for m in re.findall(r'col ([\d.]+) row', open(f'{a.out}/live.log').read())]
-    moved = max(cols, default=0) - min([c for c in cols if c > 0], default=0)
-    print(f'car moved {moved:.2f} tiles under live keys; frames in {a.out}')
-    print('PASS' if moved > 1 else 'FAIL')
+    from PIL import Image, ImageChops
+    im = {n: Image.open(f'{a.out}/{n}.bmp').convert('RGB') for n in shots}
+    box = (60, 60, 260, 140)                                     # where messages appear
+    keys = ImageChops.difference(im['before'].crop(box), im['enter'].crop(box)).getbbox() is not None
+    roger = (0, 30, 160, 200)
+    moved = ImageChops.difference(im['ready'].crop(roger), im['walk'].crop(roger)).getbbox() is not None
+    cur = ImageChops.difference(im['walk'], im['cursor']).getbbox()
+    print(f'keys answered: {keys}; roger walked: {moved}; picture changed after right click: {cur}; frames in {a.out}')
+    print('PASS' if keys and moved else 'FAIL')
 
 
 if __name__ == '__main__':

@@ -473,8 +473,24 @@ void recomp_tick(CPU *cpu)
     busy = 0;
 }
 
+#if defined(RECOMP_TRACE) && defined(_WIN32)
+/* A host stack overflow (runaway recursion through the lifted code): name the
+ * lifted functions entered last. The guarantee leaves room to print. */
+static LONG CALLBACK overflow_handler(EXCEPTION_POINTERS *e)
+{
+    if (e->ExceptionRecord->ExceptionCode == EXCEPTION_STACK_OVERFLOW) {
+        void recomp_trace_dump(const char *); recomp_trace_dump("stack overflow");
+        fflush(stderr); ExitProcess(3);
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+#endif
+
 void machine_init(void)
 {
+#if defined(RECOMP_TRACE) && defined(_WIN32)
+    { ULONG g = 65536; SetThreadStackGuarantee(&g); AddVectoredExceptionHandler(1, overflow_handler); }
+#endif
     t_start = host_us();
     next_t0 = pit_div[0];
 }
@@ -522,7 +538,7 @@ void recomp_enter(const char *fn)
 void recomp_trace_dump(const char *why)
 {
     fprintf(stderr, "  [%s] last functions:", why);
-    for (unsigned i = ring_n > 12 ? ring_n - 12 : 0; i < ring_n; i++) fprintf(stderr, " %s", ring[i & 63]);
+    for (unsigned i = ring_n > 40 ? ring_n - 40 : 0; i < ring_n; i++) fprintf(stderr, " %s", ring[i & 63]);
     fprintf(stderr, "\n");
 }
 #endif
@@ -552,6 +568,9 @@ void watch_write(uint32_t a, uint8_t v)
     if (!w || (a != w && a != w + 1)) return;
     fprintf(stderr, "[watch] %05X = %02X\n", a, v);
     host_backtrace();
+#ifdef RECOMP_TRACE
+    { static int n; void recomp_trace_dump(const char *); if (n++ < 4) recomp_trace_dump("watch"); }
+#endif
 }
 
 /* BSTONE_VGAPROF=1 (debug builds): which lifted functions write video memory,

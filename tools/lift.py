@@ -902,6 +902,11 @@ def main():
     # arguments, so a PMachine error names the opcode and the script PC.
     if 0x261 in entries:
         hooks[0x261] = 'panic'
+    # LIFT_DRVCHECK=100000: report a driver called with a function number
+    # (BP/2) past its table, before it recurses into itself
+    for a in filter(None, os.environ.get('LIFT_DRVCHECK', '').split(',')):
+        if int(a, 16) in entries:
+            hooks[int(a, 16)] = 'drvcheck'
     # LIFT_TRACE_FNS=407,3CC (linear hex): log registers on entry (debugging)
     for a in filter(None, os.environ.get('LIFT_TRACE_FNS', '').split(',')):
         if int(a, 16) in entries:
@@ -943,7 +948,12 @@ def main():
                         unhandled[k] = unhandled.get(k, 0) + 1
                 f.write(body + '\n\n')
                 # Renderer hooks wrap the original, which runs unchanged.
-                if hook == 'trace':
+                if hook == 'drvcheck':
+                    f.write(f'void {names[lin]}(CPU *cpu) {{ static int depth, n; if (++depth == 3 && n++ < 3) {{ '
+                            f'fprintf(stderr, "[drv] {names[lin]} nested: bp %04X ax %04X sp %04X seg %04X tbl %04X cs %04X\\n", cpu->bp, cpu->ax, cpu->sp, '
+                            f'SEG_{lin >> 4:04X}, mem_read16(cpu, SEG_{lin >> 4:04X}, (uint16_t)(cpu->bp + 0x44)), cpu->cs); '
+                            f'void recomp_trace_dump(const char *); recomp_trace_dump("drv"); }} {names[lin]}_body(cpu); depth--; }}\n\n')
+                elif hook == 'trace':
                     f.write(f'void {names[lin]}(CPU *cpu) {{ fprintf(stderr, "[t] {names[lin]} es %04X si %04X bp %04X sp %04X ax %04X bx %04X\\n", '
                             f'cpu->es, cpu->si, cpu->bp, cpu->sp, cpu->ax, cpu->bx); {names[lin]}_body(cpu); '
                             f'fprintf(stderr, "[t<] {names[lin]} es %04X si %04X bp %04X sp %04X\\n", cpu->es, cpu->si, cpu->bp, cpu->sp); }}\n\n')
