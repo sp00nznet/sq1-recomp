@@ -9,8 +9,9 @@ unpacked, DGROUP 18EC, its own startup rather than a C runtime's). That is
 pcrecomp's 16-bit path, not the `dos32`/LE one Gabriel Knight 1 takes. The
 Stunts recomp was the closest relative: the newest 16-bit runtime (its lifter
 already repeats `repnz movs` correctly), a driver read into the heap and far
-called, and an OPL2. Its lifter and runtime were copied and reshaped; the
-pcrecomp branch `sq1` is `stunts` as it stands.
+called, and an OPL2. Its lifter and runtime were copied and reshaped. The
+pcrecomp branch `sq1` was `stunts` as it stood; both are on main since
+pcrecomp#209.
 
 ## The PMachine's opcode table
 

@@ -11,7 +11,7 @@ interpreter and those drivers are lifted to C and run on a small model of a
 (OPL2). No DOSBox, no emulator, and no reimplementation of SCI.
 
 Built on the [pcrecomp](https://github.com/sp00nznet/pcrecomp) toolchain
-(branch `sq1`), whose 16-bit decoder and lifter do the work, no IDA. The runtime
+(main, from pcrecomp#209), whose 16-bit decoder and lifter do the work, no IDA. The runtime
 comes from the [Stunts recomp](https://github.com/sp00nznet/stunts-recomp),
 itself from the Wing Commander one; Gabriel Knight 1, a 32-bit SCI1.1 game, is
 recompiled in [gk1-recomp](https://github.com/sp00nznet/gk1-recomp).
@@ -30,7 +30,6 @@ Git, Visual Studio 2022 (or its Build Tools) with *Desktop development with C++*
 
 ```
 git clone https://github.com/sp00nznet/pcrecomp ..\pcrecomp
-cd ..\pcrecomp && git checkout sq1 && cd ..\sq1-recomp
 rem copy (or unzip) your game files into game\
 py tools\lift.py
 cmake -B build -A Win32 -DPCRECOMP_HOME=..\pcrecomp

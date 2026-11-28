@@ -1,7 +1,7 @@
 # Space Quest I VGA (DOS, 1991), statically recompiled.
 #
 # Run `py tools/lift.py` first (your own game files in game/); the lifted C goes
-# to work/sq1/gen and is never committed. Needs pcrecomp's `sq1` branch.
+# to work/sq1/gen and is never committed. Needs pcrecomp main (#209 or later).
 #
 #   cmake -B build -A Win32 -DPCRECOMP_HOME=../pcrecomp
 #   cmake --build build --config Release --target sq1
