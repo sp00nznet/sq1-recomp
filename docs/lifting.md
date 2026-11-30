@@ -56,10 +56,27 @@ logs registers on entry to chosen functions.
 
 With EMS, the interpreter swaps resources out to it. Error 1 (bad opcode) at
 the end of the intro came from a `calle` into script 20 whose segment held
-other data: the script had gone to EMS and come back wrong. The machine has
-no EMS by default now (`--ems` brings it back); the hunk fits in
-conventional memory, and the whole opening plays. Why the swap-in fails is
-open.
+other data: the script had gone to EMS and come back wrong. For a while the
+machine ran without EMS.
+
+The cause was in the EMS driver, which this runtime shared, by copy, with
+Corridor 7's and Blake Stone's. Its four windows are plain memory: mapping a
+page copies it in, and a window was copied back to its page only when that
+window was remapped. The interpreter wrote the script out through windows
+0-2, then read part of it back by mapping one of those pages into window 0
+while window 1 still held it. Window 0 got the page from the pool, as it was
+before the write, because window 1 had never been copied back. The EMS trace
+shows it: window 1 maps page 25h, and later window 0 maps 25h too, with no
+remap of window 1 in between.
+
+The driver is now pcrecomp's `runtime/recomp16/ems.h` (pcrecomp#238). On
+every INT 67h it first writes back the bytes the guest changed in each
+window, comparing against a copy of the window as loaded, so a stale alias
+cannot undo newer data. Then it runs the call, then reloads every mapped
+window. EMS is on again by default (`--no-ems` turns it off). On netlab
+(testbox3), the 175 s headless run that used to panic (`[sci] panic 7501
+3E3E 0001 0098`) and hang now plays through 171 EMS calls to the Arcada
+narration. The ceiling: windows agree at each INT 67h, not between calls.
 
 ## The mouse range, and a driver that overwrote itself
 

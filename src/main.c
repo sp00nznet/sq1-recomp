@@ -63,6 +63,7 @@ int main(int argc, char **argv)
     static char data[512], save[512], tail[256];
     const char *shot = NULL;
     int hires_set = 0;
+    g_opt.ems = 1;                      /* EMS, as EMM386 gave nearly everyone in 1991 */
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
         const char *v = (i + 1 < argc) ? argv[i + 1] : NULL;
@@ -79,7 +80,8 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--scale") && v) { g_opt.scale = atoi(v); i++; }
         else if (!strcmp(a, "--fullscreen")) g_opt.fullscreen = 1;
         else if (!strcmp(a, "--realtime")) g_opt.realtime = 1;
-        else if (!strcmp(a, "--ems")) g_opt.ems = 1;
+        else if (!strcmp(a, "--ems")) g_opt.ems = 1;        /* the default; kept for old scripts */
+        else if (!strcmp(a, "--no-ems")) g_opt.ems = 0;
         else if (!strcmp(a, "--display") && v) { g_opt.display = v; i++; }
         else if (!strcmp(a, "--hires") && v) { g_opt.hires = atoi(v); hires_set = 1; i++; }
         else if (!strcmp(a, "--widescreen") && v) { g_opt.wide = v; i++; }

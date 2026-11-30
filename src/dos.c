@@ -13,6 +13,7 @@
  * manager takes the rest.
  */
 #include "machine.h"
+#include "recomp16/ems.h"
 #include <setjmp.h>
 #include <stdarg.h>
 #include <time.h>
@@ -812,88 +813,16 @@ static const uint8_t scan_ascii[0x3A] = {
     'b','n','m',',','.','/', 0,'*', 0,' '};
 
 /* The handlers behind vectors nobody hooked. Returns 0 if there is none. */
-/* EMS 4.0 (LIM), as EMM386 gave it: a 64 KB page frame at E000 (four 16 KB
- * windows) over 4 MB of expanded memory. Corridor 7's movie player keeps its
- * frames in EMS and does not check that an EMS handle exists before using it,
- * so it needs this. Mapping copies a page in; unmapping copies it back. */
-#define EMS_FRAME   0xE000
-#define EMS_PAGES   256
-#define EMS_HANDLES 32
-static uint8_t *ems_mem;
-static int16_t ems_owner[EMS_PAGES];            /* handle owning each page, -1 free */
-static int16_t ems_list[EMS_HANDLES][EMS_PAGES]; /* handle -> its pages, in order */
-static uint16_t ems_count[EMS_HANDLES];
-static uint8_t ems_used[EMS_HANDLES];
-static int16_t ems_map[4] = { -1, -1, -1, -1 }; /* physical window -> pool page */
-static int16_t ems_saved[4];
-
-static void ems_window(int phys, int page)
+/* EMS 4.0 (LIM), as EMM386 gave it: pcrecomp's recomp16/ems.h, a 64 KB page
+ * frame at E000 over 4 MB. Corridor 7's movie player keeps its frames in EMS
+ * and does not check that an EMS handle exists before using it, so it needs
+ * this. */
+static void int67(CPU *c)
 {
-    uint8_t *win = g_cpu.mem + EMS_FRAME * 16 + phys * 0x4000;
-    if (ems_map[phys] >= 0) memcpy(ems_mem + ems_map[phys] * 0x4000, win, 0x4000);
-    ems_map[phys] = (int16_t)page;
-    if (page >= 0) memcpy(win, ems_mem + page * 0x4000, 0x4000);
-}
-
-static unsigned ems_free(void)
-{
-    unsigned n = 0;
-    for (int i = 0; i < EMS_PAGES; i++) n += ems_owner[i] < 0;
-    return n;
-}
-
-static void ems_int67(CPU *c)
-{
-    if (!ems_mem) {
-        ems_mem = calloc(EMS_PAGES, 0x4000);
-        for (int i = 0; i < EMS_PAGES; i++) ems_owner[i] = -1;
-    }
     uint8_t fn = c->ah;
-    unsigned h = c->dx;
-    int bad_h = h >= EMS_HANDLES || !ems_used[h];
     trace("[ems] AH=%02X AL=%02X BX=%04X DX=%04X\n", fn, c->al, c->bx, c->dx);
-    c->ah = 0;
-    switch (fn) {
-    case 0x40: break;                                             /* status */
-    case 0x41: c->bx = EMS_FRAME; break;                          /* page frame */
-    case 0x42: c->bx = (uint16_t)ems_free(); c->dx = EMS_PAGES; break;
-    case 0x43: {                                                  /* allocate BX pages */
-        if (c->bx > ems_free()) { c->ah = 0x88; break; }
-        int nh = 1;                                               /* 0 is the OS handle */
-        while (nh < EMS_HANDLES && ems_used[nh]) nh++;
-        if (nh == EMS_HANDLES) { c->ah = 0x85; break; }
-        ems_used[nh] = 1; ems_count[nh] = 0;
-        for (int i = 0; i < EMS_PAGES && ems_count[nh] < c->bx; i++)
-            if (ems_owner[i] < 0) { ems_owner[i] = (int16_t)nh; ems_list[nh][ems_count[nh]++] = (int16_t)i; }
-        c->dx = (uint16_t)nh;
-        break;
-    }
-    case 0x44: {                                                  /* map: AL window, BX logical */
-        if (bad_h) { c->ah = 0x83; break; }
-        if (c->al > 3) { c->ah = 0x8B; break; }
-        if (c->bx == 0xFFFF) { ems_window(c->al, -1); break; }
-        if (c->bx >= ems_count[h]) { c->ah = 0x8A; break; }
-        ems_window(c->al, ems_list[h][c->bx]);
-        break;
-    }
-    case 0x45:                                                    /* free */
-        if (bad_h) { c->ah = 0x83; break; }
-        for (int w = 0; w < 4; w++)
-            for (unsigned k = 0; k < ems_count[h]; k++)
-                if (ems_map[w] == ems_list[h][k]) ems_map[w] = -1;
-        for (unsigned k = 0; k < ems_count[h]; k++) ems_owner[ems_list[h][k]] = -1;
-        ems_used[h] = 0; ems_count[h] = 0;
-        break;
-    case 0x46: c->al = 0x40; break;                               /* version 4.0 */
-    case 0x47: memcpy(ems_saved, ems_map, sizeof ems_saved); break;
-    case 0x48: for (int w = 0; w < 4; w++) ems_window(w, ems_saved[w]); break;
-    case 0x4B: { unsigned n = 0; for (int i = 0; i < EMS_HANDLES; i++) n += ems_used[i]; c->bx = (uint16_t)n; break; }
-    case 0x4C: if (bad_h) { c->ah = 0x83; break; } c->bx = ems_count[h]; break;
-    default:
-        trace("[ems] unhandled AH=%02X\n", fn);
-        c->ah = 0x84;
-    }
-    if (c->ah) trace("[ems] AH=%02X failed: %02X (handle %u)\n", fn, c->ah, h);
+    ems_int67(c->mem, &c->ax, &c->bx, &c->dx);
+    if (c->ah) trace("[ems] AH=%02X failed: %02X\n", fn, c->ah);
 }
 
 /* MSCDEX, just enough for the game to find its disc: one CD drive, D:.
@@ -954,7 +883,7 @@ int bios_builtin(CPU *c, unsigned n)
         else if (c->ah == 0x15) mscdex(c);
         return 1;
     case 0x33: mouse_int33(c); return 1;
-    case 0x67: ems_int67(c); return 1;
+    case 0x67: int67(c); return 1;
     case 0x66:                                      /* DIGPAK/MIDPAK API: no card, silence */
         trace("[snd] INT 66h AX=%04X -> 0\n", c->ax);
         c->ax = 0; return 1;

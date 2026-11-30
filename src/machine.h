@@ -37,7 +37,7 @@ typedef struct {
     int hires;                /* hi-res renderer scale, 0 off, -1 default */
     const char *route;        /* --route: the test autopilot (host.c) */
     const char *wide;         /* widescreen aspect: "16:9", "21:9", "off"; NULL default */
-    int ems;                  /* --ems: an EMS 4.0 driver (SCI swaps resources there; off by default) */
+    int ems;                  /* an EMS 4.0 driver, pcrecomp recomp16/ems.h (SCI swaps resources there); --no-ems: none */
     int realtime;             /* headless, but on the wall clock */
 } Options;
 extern Options g_opt;

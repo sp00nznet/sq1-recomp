@@ -50,8 +50,9 @@ write it) and saved games go to `saves\sq1\`.
 button cycles the cursor (walk, look, hand, talk, ...), the icon bar drops
 from the top edge, arrow keys walk, Enter answers a message. Options (the full
 list is at the top of [`src/main.c`](src/main.c)): `--scale N`,
-`--fullscreen` (Alt+Enter toggles), `--mute`, `--ems` (an EMS driver; off by
-default, see Status). Close the window to quit.
+`--fullscreen` (Alt+Enter toggles), `--mute`, `--no-ems` (no EMS driver; EMS
+is on by default, as EMM386 gave nearly everyone in 1991). Close the window
+to quit.
 
 ## Status
 
@@ -69,7 +70,7 @@ icon bar, the cursors and the look verb, with AdLib music.
 | The Arcada | Working: narration, countdown, walking, icon bar, cursors, look; walks on into the next room |
 | Sound | AdLib music through an emulated OPL2 (ymfm, BSD-3-Clause) |
 | Live input | Checked: `tools/livetest.py` drives the real window with posted key and mouse messages on a private desktop |
-| EMS | Off: with it, a script swapped out to EMS came back wrong (open) |
+| EMS | On: EMS 4.0 from pcrecomp `recomp16/ems.h`; the intro plays through to the Arcada with the interpreter swapping to EMS (a script used to come back stale, SCI error 1) |
 | Further rooms | The next room loads; play past it not yet exercised |
 
 ### Checking it
@@ -96,6 +97,7 @@ All from the recompiled game's own framebuffer.
 ## Documentation
 
 - [docs/lifting.md](docs/lifting.md): each wall on the way here and its fix
+- [ROADMAP.md](ROADMAP.md), [CHANGELOG.md](CHANGELOG.md)
 
 ## Credits and references
 
