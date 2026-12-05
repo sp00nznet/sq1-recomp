@@ -1,0 +1,17 @@
+{
+  "title": "Space Quest I: The Sarien Encounter (VGA)",
+  "repo": "sp00nznet/sq1-recomp",
+  "accent": "#5a3cc8",
+  "note": {
+    "default": "The build takes about 20 minutes and 1 GB: it builds, runs the game once without a window to capture its drivers, and builds again. Python, CMake, Git and the Visual Studio Build Tools (about 2 GB) are installed if they are missing. Choose the folder holding your Space Quest I VGA for DOS (SCIDHUV.EXE, RESOURCE.MAP, RESOURCE.000 and the rest). Early: the intro and the Arcada's first rooms play, with AdLib music."
+  },
+  "game": {
+    "name": "Space Quest I VGA (DOS)",
+    "files": ["SCIDHUV.EXE", "RESOURCE.MAP"]
+  },
+  "sources": [{ "repo": "sp00nznet/pcrecomp", "ref": "main", "dir": "pcrecomp" }],
+  "setup": {
+    "default": ["cmd", "/c", "Setup.cmd", "-Yes", "-GameDir", "{game}"]
+  },
+  "play": "Space Quest I.lnk"
+}

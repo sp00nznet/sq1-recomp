@@ -7,7 +7,6 @@
   pass count against fixed milestones (title, Arcada, the next room), SKIP
   without game data, wired as the netlab QA.
 - Saving and loading.
-- `Setup.cmd`, `setup.sh`, the installer: the repo standard.
 
 ## Then
 - Sound Blaster digitized sound (SQ1 VGA uses the AdLib driver today).

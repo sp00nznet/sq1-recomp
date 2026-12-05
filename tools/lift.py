@@ -850,7 +850,9 @@ def main():
     blobs, live = codeblob16.load(bd, live)
     extra = set()
     for seg, off in live:
-        if 0 <= seg - LOAD_SEG < 0x10000:
+        # Past the image is a driver's, whose blob isn't captured yet (a fresh
+        # clone's first lift, tools/sq1_seeds.txt): it waits for the capture.
+        if 0 <= (seg - LOAD_SEG) * 16 + off < len(im.img):
             extra.add((seg - LOAD_SEG, off))
     for b in blobs:
         im.blobs[b.virt] = b
